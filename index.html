@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mirror &amp; Pick 웹</title>
+<meta name="description" content="USB로 꽂은 안드로이드 폰 화면을 보고, 사진을 골라 저장하는 웹앱">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32x32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mirror &amp; Pick 웹">
+<meta property="og:description" content="USB로 꽂은 안드로이드 폰 화면을 보고, 사진을 골라 저장해요">
+<meta property="og:url" content="https://mirror-and-pick-web.vercel.app/">
+<meta property="og:image" content="https://mirror-and-pick-web.vercel.app/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="logo" type="button"><img src="favicon.svg" alt=""> Mirror &amp; Pick</button>
+  <nav>
+    <button type="button" data-view="mirror">화면</button>
+    <button type="button" data-view="photos">사진</button>
+  </nav>
+</header>
+<p id="status" role="status">폰을 USB 케이블로 꽂고 [폰 연결하기]를 눌러 주세요.</p>
+
+<main>
+  <section id="view-home">
+    <h1>폰을 꽂으면<br>화면과 사진이 여기에</h1>
+    <button id="connect" class="primary" type="button">폰 연결하기</button>
+    <ol>
+      <li>폰: 설정 → 휴대전화 정보 → 소프트웨어 정보 → <b>빌드번호를 7번</b> 눌러요.</li>
+      <li>폰: 설정 → 개발자 옵션 → <b>USB 디버깅</b>을 켜요.</li>
+      <li>케이블을 꽂고 [폰 연결하기] → 목록에서 내 폰 선택 → 폰에서 <b>허용</b>.</li>
+    </ol>
+    <p class="note">갤럭시 같은 안드로이드 폰에서 돼요. 사진은 복사만 하고, 폰의 원본은 건드리지 않아요. 사진·화면은 어디에도 올라가지 않고 이 컴퓨터 안에서만 오가요. 여럿이 쓰는 컴퓨터라면 다 쓴 뒤 폰의 개발자 옵션에서 'USB 디버깅 승인 취소'를 눌러 주세요.</p>
+  </section>
+
+  <section id="view-mirror" hidden>
+    <div id="screen"></div>
+    <aside>
+      <textarea id="keys" aria-label="폰에 바로 타자" autocomplete="off"></textarea>
+      <div class="row">
+        <button id="back" type="button">◀ 뒤로</button>
+        <button id="home" type="button">● 홈</button>
+        <button id="recent" type="button">■ 최근 앱</button>
+        <button id="restart" type="button">다시 보기</button>
+      </div>
+      <label for="message">폰에 입력</label>
+      <textarea id="message" rows="4" placeholder="폰에서 입력칸을 먼저 누르고, 여기에 쓰세요"></textarea>
+      <div class="row">
+        <button id="paste" type="button">붙여 넣기 (Enter)</button>
+        <button id="sendnow" class="primary" type="button">붙여 넣고 전송 (Ctrl+Enter)</button>
+      </div>
+      <p class="note">폰 화면을 한 번 누르면 키보드로 바로 칠 수 있어요(한글은 글자가 완성될 때 들어가요). 마우스 오른쪽 버튼은 '뒤로'예요.</p>
+    </aside>
+  </section>
+
+  <section id="view-photos" hidden>
+    <div class="row tools">
+      <button type="button" data-folder="" class="on">전체</button>
+      <button type="button" data-folder="Camera">카메라</button>
+      <button type="button" data-folder="Screenshots">스크린샷</button>
+      <span class="gap"></span>
+      <button id="all" type="button">모두 선택</button>
+      <button id="none" type="button">선택 해제</button>
+      <button id="reload" type="button">새로 고침</button>
+      <button id="save" class="primary" type="button" disabled>저장하기</button>
+    </div>
+    <div id="grid"></div>
+    <button id="more" type="button" hidden>더 보기</button>
+    <p class="note">누르면 선택, Shift+누르기는 여러 장, 두 번 누르면 크게 보여요.</p>
+  </section>
+</main>
+
+<dialog id="viewer"><img id="big" alt="크게 보기"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

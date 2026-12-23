@@ -1,0 +1,56 @@
+:root {
+  --color-bg: #f4f7fb; --color-sub: #ffffff; --color-accent: #1f5fbf; --color-on-accent: #ffffff;
+  --color-ink: #16263d; --color-soft: #52627a; --color-line: #d3dcea; --color-screen: #101722;
+  --color-shade: rgb(10 16 26 / 0.85);
+  --font-title: "Jua", sans-serif; --font-ui: "Jua", sans-serif; --font-body: "Noto Sans KR", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f1724; --color-sub: #1a2536; --color-accent: #8ab8ff; --color-on-accent: #0b1424;
+    --color-ink: #eef3fb; --color-soft: #aab8cf; --color-line: #2f3e57; --color-screen: #05080d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 16px/1.6 var(--font-body); touch-action: manipulation; overflow-x: hidden; }
+button {
+  font: 400 1.05rem/1.4 var(--font-ui); color: var(--color-ink); background: var(--color-sub);
+  border: 2px solid var(--color-line); border-radius: 12px; min-height: 48px; padding: 8px 16px; cursor: pointer;
+  word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance;
+}
+button.primary, button.on { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 2px solid var(--color-line); }
+#logo { display: flex; align-items: center; gap: 8px; border: 0; background: none; font-size: 1.3rem; }
+#logo img { width: 32px; height: 32px; }
+nav { display: flex; gap: 8px; }
+body:not(.connected) nav { display: none; }
+#status { margin: 0; padding: 8px 16px; background: var(--color-sub); color: var(--color-soft); }
+main { padding: 16px; }
+#view-home { max-width: 640px; margin: 0 auto; text-align: center; }
+h1 { font: 400 clamp(1.7rem, 6vw, 2.6rem)/1.3 var(--font-title); word-break: keep-all; }
+#connect { font-size: 1.4rem; min-height: 64px; padding: 12px 40px; }
+ol { text-align: left; word-break: keep-all; }
+.note { color: var(--color-soft); font-size: 0.9rem; word-break: keep-all; }
+#view-mirror { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; align-items: flex-start; }
+#screen { background: var(--color-screen); border: 4px solid var(--color-screen); border-radius: 18px; min-width: 260px; min-height: 420px; max-width: 100%; display: flex; justify-content: center; align-items: center; touch-action: none; user-select: none; }
+#screen.typing { border-color: var(--color-accent); }
+#screen canvas { display: block; max-width: 100%; max-height: calc(100vh - 160px); border-radius: 14px; }
+aside { position: relative; width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; }
+#keys { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+label { font-family: var(--font-ui); }
+#message { font: inherit; width: 100%; padding: 10px; border-radius: 12px; border: 2px solid var(--color-line); background: var(--color-sub); color: var(--color-ink); resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+aside .row button { flex: 1 1 100px; }
+.tools { position: sticky; top: 0; background: var(--color-bg); padding: 8px 0; z-index: 1; }
+.gap { flex: 1; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+figure { margin: 0; padding: 4px; border: 4px solid transparent; border-radius: 12px; background: var(--color-sub); cursor: pointer; user-select: none; }
+figure.sel { border-color: var(--color-accent); }
+figure img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--color-line); }
+figure.noimg img { visibility: hidden; }
+figcaption { font-size: 0.75rem; color: var(--color-soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#more { display: block; margin: 16px auto; }
+dialog { padding: 0; border: 0; background: var(--color-screen); max-width: 95vw; max-height: 95vh; }
+dialog::backdrop { background: var(--color-shade); }
+#big { display: block; max-width: 95vw; max-height: 95vh; }

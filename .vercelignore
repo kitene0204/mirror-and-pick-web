@@ -1,0 +1,5 @@
+build/
+src/
+README.md
+server.mjs
+*.bat
