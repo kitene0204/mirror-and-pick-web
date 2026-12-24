@@ -47,6 +47,7 @@ async function connect(device) {
 function disconnected() {
   adb = client = null;
   decoder?.dispose(); decoder = null;
+  showCopied("");
   photos = []; selected.clear(); thumbs.clear(); $("grid").replaceChildren();
   document.body.classList.remove("connected");
   showView("home");
@@ -73,6 +74,7 @@ async function mirror() {
     const place = () => $("screen").replaceChildren(renderer.canvas);
     renderer.onTypeChanged(place);
     place();
+    client.clipboard?.pipeTo(new WritableStream({ write: fromPhone })).catch((e) => console.error(e));
     decoder = new WebCodecsVideoDecoder({ codec: video.metadata.codec, renderer });
     decoder.sizeChanged(({ width, height }) => { videoW = width; videoH = height; });
     video.stream.pipeTo(decoder.writable).catch((e) => console.error(e));
@@ -134,6 +136,30 @@ screen.addEventListener("wheel", (e) => {
     scrollX: -Math.sign(e.deltaX), scrollY: -Math.sign(e.deltaY), buttons: 0,
   });
 }, { passive: false });
+
+// ---------- 폰에서 복사한 글 ----------
+let copied = "";
+// 브라우저가 자동 복사를 막으면 [복사] 단추로 넣는다
+async function toClipboard() {
+  try {
+    await navigator.clipboard.writeText(copied);
+    status("폰에서 복사한 글을 이 컴퓨터에도 넣었어요. Ctrl+V로 붙여 넣으세요.");
+  } catch (e) {
+    console.error(e);
+    status("폰에서 복사한 글이 왔어요. 옆의 [복사]를 눌러 주세요.");
+  }
+}
+function showCopied(text) {
+  copied = text;
+  $("copied-text").textContent = text;
+  $("copied").hidden = !text;
+}
+async function fromPhone(text) {
+  if (!text) return;
+  showCopied(text);
+  await toClipboard();
+}
+$("copy").onclick = toClipboard;
 
 // ---------- 글자·키 ----------
 async function key(keyCode) {

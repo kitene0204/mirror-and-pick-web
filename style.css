@@ -54,3 +54,6 @@ figcaption { font-size: 0.75rem; color: var(--color-soft); overflow: hidden; whi
 dialog { padding: 0; border: 0; background: var(--color-screen); max-width: 95vw; max-height: 95vh; }
 dialog::backdrop { background: var(--color-shade); }
 #big { display: block; max-width: 95vw; max-height: 95vh; }
+
+#copied-text { max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 6px 0; }
+#copied .row { justify-content: space-between; align-items: center; }

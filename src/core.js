@@ -12,7 +12,7 @@ export async function startMirror(adb, serverBytes) {
     start(c) { c.enqueue(serverBytes); c.close(); },
   }), SERVER_PATH);
   const options = new AdbScrcpyOptionsLatest(
-    { audio: false, control: true, maxSize: 1600, videoBitRate: 8_000_000, clipboardAutosync: false },
+    { audio: false, control: true, maxSize: 1600, videoBitRate: 8_000_000, clipboardAutosync: true },
     { version: SCRCPY_VERSION },
   );
   return AdbScrcpyClient.start(adb, SERVER_PATH, options);
