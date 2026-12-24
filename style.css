@@ -61,3 +61,7 @@ dialog::backdrop { background: var(--color-shade); }
 #screen.recording { border-color: #d62828; }
 #screen:fullscreen { border-radius: 0; border-width: 4px; }
 #screen:fullscreen canvas { width: min(100vw - 8px, calc((100vh - 8px) * var(--ar, 0.46))); height: auto; max-width: none; max-height: none; border-radius: 0; }
+#screen { position: relative; }
+#dot { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: rgb(255 196 0 / 0.55); pointer-events: none; }
+.checks label { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; margin-right: 12px; }
+.checks input { width: 20px; height: 20px; }

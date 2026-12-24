@@ -127,16 +127,32 @@ function touch(action, e) {
   });
 }
 const screen = $("screen");
+// 누른 자리 표시: 화면에는 동그라미를 얹고, 녹화에는 같은 자리(화면 너비·높이에 대한 비율)를 그려 넣는다
+const dot = document.createElement("div");
+dot.id = "dot";
+let mark_ = null, dotTimer = 0;
+function showTouch(e, lifted) {
+  const canvas = screen.querySelector("canvas");
+  if (!$("touches").checked || !canvas) return;
+  const r = canvas.getBoundingClientRect(), box = screen.getBoundingClientRect();
+  mark_ = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, until: lifted ? Date.now() + 400 : Infinity };
+  dot.style.left = `${e.clientX - box.left - screen.clientLeft}px`;
+  dot.style.top = `${e.clientY - box.top - screen.clientTop}px`;
+  screen.append(dot);
+  clearTimeout(dotTimer);
+  if (lifted) dotTimer = setTimeout(() => dot.remove(), 400);
+}
 screen.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   $("keys").focus({ preventScroll: true });
   if (e.button === 2) return key(AndroidKeyCode.AndroidBack);
   screen.setPointerCapture(e.pointerId);
+  showTouch(e);
   touch(AndroidMotionEventAction.Down, e);
 });
-screen.addEventListener("pointermove", (e) => { if (screen.hasPointerCapture(e.pointerId)) touch(AndroidMotionEventAction.Move, e); });
+screen.addEventListener("pointermove", (e) => { if (screen.hasPointerCapture(e.pointerId)) { showTouch(e); touch(AndroidMotionEventAction.Move, e); } });
 for (const type of ["pointerup", "pointercancel"]) {
-  screen.addEventListener(type, (e) => { if (screen.hasPointerCapture(e.pointerId)) touch(AndroidMotionEventAction.Up, e); });
+  screen.addEventListener(type, (e) => { if (screen.hasPointerCapture(e.pointerId)) { showTouch(e, true); touch(AndroidMotionEventAction.Up, e); } });
 }
 screen.addEventListener("contextmenu", (e) => e.preventDefault());
 screen.addEventListener("wheel", (e) => {
@@ -159,11 +175,23 @@ $("full").onclick = () => {
 
 // ---------- 화면 녹화 ----------
 // 폰 화면을 따로 둔 그림판에 옮겨 그리며 녹화한다 (폰을 돌리거나 화면이 멈춰 있어도 이어지게)
-let recorder = null, recordTimer = 0;
+let recorder = null, recordTimer = 0, starting = false;
 
-function startRecording() {
+async function startRecording() {
+  if (starting) return;
+  starting = true;
+  try { await record(); } finally { starting = false; }
+}
+async function record() {
+  if (!$("screen").querySelector("canvas")?.width) return status("화면이 보일 때 녹화할 수 있어요.");
+  let voice = null;
+  if ($("mic").checked) {
+    try { voice = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { console.error(e); return status("마이크를 쓸 수 없어요. 마이크를 허용하거나 '내 목소리'를 끄고 다시 눌러 주세요."); }
+  }
+  const hush = () => voice?.getTracks().forEach((t) => t.stop());
   const source = $("screen").querySelector("canvas");
-  if (!source?.width) return status("화면이 보일 때 녹화할 수 있어요.");
+  if (!source?.width) { hush(); return; }
   const board = document.createElement("canvas");
   board.width = source.width; board.height = source.height;
   const ctx = board.getContext("2d");
@@ -176,6 +204,12 @@ function startRecording() {
       const k = Math.min(board.width / now.width, board.height / now.height);
       const w = now.width * k, h = now.height * k;
       ctx.drawImage(now, (board.width - w) / 2, (board.height - h) / 2, w, h);
+      if (mark_ && Date.now() < mark_.until) {
+        ctx.beginPath();
+        ctx.arc((board.width - w) / 2 + mark_.x * w, (board.height - h) / 2 + mark_.y * h, Math.min(w, h) * 0.045, 0, Math.PI * 2);
+        ctx.fillStyle = "rgb(255 196 0 / 0.55)";
+        ctx.fill();
+      }
     }
     const s = Math.floor((Date.now() - started) / 1000);
     $("record").textContent = `■ 녹화 끝내기 ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -184,24 +218,28 @@ function startRecording() {
   const chunks = [];
   try {
     draw();
-    recorder = new MediaRecorder(board.captureStream(30), { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    const stream = board.captureStream(30);
+    voice?.getAudioTracks().forEach((t) => stream.addTrack(t));
+    recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => saveRecording(new Blob(chunks, { type }));
+    recorder.onstop = () => { hush(); saveRecording(new Blob(chunks, { type })); };
     recorder.start(1000);
   } catch (e) {
-    console.error(e); recorder = null; $("record").textContent = "● 화면 녹화";
+    console.error(e); hush(); recorder = null; $("record").textContent = "● 화면 녹화";
     return status("녹화를 시작하지 못했어요: " + e.message);
   }
   recordTimer = setInterval(draw, 33);
   $("screen").classList.add("recording");
   $("record").classList.add("rec");
-  status("녹화 중이에요. 소리는 담기지 않아요. 이 탭을 켜 둔 채로 써 주세요.");
+  $("mic").disabled = true;
+  status(`녹화 중이에요. ${voice ? "내 목소리도 담겨요. 폰 소리는 담기지 않아요." : "소리는 담기지 않아요."} 이 탭을 켜 둔 채로 써 주세요.`);
 }
 function stopRecording() {
   if (!recorder) return;
   clearInterval(recordTimer);
   recorder.stop();
   recorder = null;
+  $("mic").disabled = false;
   $("screen").classList.remove("recording");
   $("record").classList.remove("rec");
   $("record").textContent = "● 화면 녹화";
@@ -217,6 +255,26 @@ function saveRecording(blob) {
 }
 $("record").onclick = () => (recorder ? stopRecording() : startRecording());
 addEventListener("beforeunload", (e) => { if (recorder) e.preventDefault(); });
+
+// ---------- 화면 캡처 ----------
+$("shot").onclick = async () => {
+  const source = $("screen").querySelector("canvas");
+  if (!source?.width) return status("화면이 보일 때 캡처할 수 있어요.");
+  const board = document.createElement("canvas");
+  board.width = source.width; board.height = source.height;
+  board.getContext("2d").drawImage(source, 0, 0);
+  const png = new Promise((done) => board.toBlob(done, "image/png"));
+  // 클립보드 쓰기는 누른 직후에 시작해야 브라우저가 허락한다
+  const copying = Promise.resolve()
+    .then(() => navigator.clipboard.write([new ClipboardItem({ "image/png": png })]))
+    .then(() => true, (e) => { console.error(e); return false; });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await png);
+  a.download = `phone_${stamp()}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  status((await copying) ? "캡처했어요. '다운로드' 폴더에 저장하고 클립보드에도 넣었어요. Ctrl+V로 붙여 넣으세요." : `캡처를 '다운로드' 폴더에 저장했어요: ${a.download}`);
+};
 
 // ---------- 파일 보내기 ----------
 let sending = false;
