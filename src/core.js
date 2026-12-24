@@ -44,6 +44,29 @@ export async function shell(adb, command) {
   return new Blob(parts).text();
 }
 
+// 컴퓨터 파일을 폰에 넣는다. 그림·영상은 갤러리, 나머지는 다운로드의 MirrorPick 폴더. 있는 파일은 덮어쓰지 않는다.
+const MEDIA = /\.(jpe?g|png|webp|gif|bmp|heic|mp4|mov|webm|mkv)$/i;
+const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+export async function sendFile(adb, name, readable) {
+  const dir = MEDIA.test(name) ? "/sdcard/Pictures/MirrorPick" : "/sdcard/Download/MirrorPick";
+  const safe = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "") || "file";
+  const dot = safe.lastIndexOf(".");
+  const stem = (dot > 0 ? safe.slice(0, dot) : safe).slice(0, 60), ext = dot > 0 ? safe.slice(dot) : "";
+  await shell(adb, `mkdir -p ${dir}`);
+  let path = `${dir}/${stem}${ext}`;
+  for (let n = 2; (await shell(adb, `[ -e ${quote(path)} ] && echo Y`)).trim() === "Y"; n++) path = `${dir}/${stem} (${n})${ext}`;
+  try {
+    await adb.sync.write({ path, readable });
+  } catch (e) {
+    await shell(adb, `rm -f ${quote(path)}`).catch(() => {});
+    throw e;
+  }
+  const uri = "file://" + path.split("/").map(encodeURIComponent).join("/");
+  await shell(adb, `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ${quote(uri)}`);
+  return path;
+}
+
 // 화면에서 '전송' 버튼 위치 찾기 (윈도우판 picker.py 의 tap_send_button 과 같은 기준)
 export function findSendButton(nodes) {
   const words = ["전송", "보내기", "send", "보내"];

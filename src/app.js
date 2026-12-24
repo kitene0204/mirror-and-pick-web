@@ -3,7 +3,7 @@ import { AdbDaemonWebUsbDeviceManager } from "@yume-chan/adb-daemon-webusb";
 import { AdbWebCryptoCredentialManager, TangoIndexedDbStorage } from "@yume-chan/adb-credential-web";
 import { AndroidKeyCode, AndroidKeyEventAction, AndroidMotionEventAction, ScrcpyPointerId } from "@yume-chan/scrcpy";
 import { AutoCanvasRenderer, WebCodecsVideoDecoder } from "@yume-chan/scrcpy-decoder-webcodecs";
-import { startMirror, listPhotos, readFile, tapSend } from "./core.js";
+import { startMirror, listPhotos, readFile, tapSend, sendFile } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
@@ -19,7 +19,21 @@ function showView(name) {
 }
 
 // ---------- 연결 ----------
+let connecting = false;
 async function connect(device) {
+  if (adb || connecting) return;
+  connecting = true;
+  try { await open(device); } finally { connecting = false; }
+}
+// 전에 한 번 허용한 폰이 꽂혀 있으면 버튼 없이 바로 연결한다
+async function autoConnect() {
+  if (!manager || $("connect").disabled || adb || connecting) return;
+  try {
+    const devices = await manager.getDevices();
+    if (devices.length === 1) await connect(devices[0]);
+  } catch (e) { console.error(e); }
+}
+async function open(device) {
   status("폰에 연결하는 중… 폰에 'USB 디버깅 허용' 창이 뜨면 [허용]을 눌러 주세요.");
   let connection;
   try {
@@ -45,6 +59,7 @@ async function connect(device) {
 }
 
 function disconnected() {
+  stopRecording();
   adb = client = null;
   decoder?.dispose(); decoder = null;
   showCopied("");
@@ -70,13 +85,13 @@ async function mirror() {
     const server = new Uint8Array(await (await fetch("vendor/scrcpy-server.bin")).arrayBuffer());
     client = await startMirror(adb, server);
     const video = await client.videoStream;
-    const renderer = new AutoCanvasRenderer({ createCanvas: () => document.createElement("canvas") });
+    const renderer = new AutoCanvasRenderer({ createCanvas: () => document.createElement("canvas"), enableCapture: true });
     const place = () => $("screen").replaceChildren(renderer.canvas);
     renderer.onTypeChanged(place);
     place();
     client.clipboard?.pipeTo(new WritableStream({ write: fromPhone })).catch((e) => console.error(e));
     decoder = new WebCodecsVideoDecoder({ codec: video.metadata.codec, renderer });
-    decoder.sizeChanged(({ width, height }) => { videoW = width; videoH = height; });
+    decoder.sizeChanged(({ width, height }) => { videoW = width; videoH = height; $("screen").style.setProperty("--ar", width / height); });
     video.stream.pipeTo(decoder.writable).catch((e) => console.error(e));
     client.output.pipeTo(new WritableStream({ write: (line) => console.log("[scrcpy]", line) })).catch(() => {});
     const mine = client;
@@ -136,6 +151,110 @@ screen.addEventListener("wheel", (e) => {
     scrollX: -Math.sign(e.deltaX), scrollY: -Math.sign(e.deltaY), buttons: 0,
   });
 }, { passive: false });
+
+// ---------- 크게 보기 ----------
+$("full").onclick = () => {
+  $("screen").requestFullscreen().then(() => $("keys").focus({ preventScroll: true })).catch((e) => console.error(e));
+};
+
+// ---------- 화면 녹화 ----------
+// 폰 화면을 따로 둔 그림판에 옮겨 그리며 녹화한다 (폰을 돌리거나 화면이 멈춰 있어도 이어지게)
+let recorder = null, recordTimer = 0;
+
+function startRecording() {
+  const source = $("screen").querySelector("canvas");
+  if (!source?.width) return status("화면이 보일 때 녹화할 수 있어요.");
+  const board = document.createElement("canvas");
+  board.width = source.width; board.height = source.height;
+  const ctx = board.getContext("2d");
+  const started = Date.now();
+  const draw = () => {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, board.width, board.height);
+    const now = $("screen").querySelector("canvas");
+    if (now?.width) {
+      const k = Math.min(board.width / now.width, board.height / now.height);
+      const w = now.width * k, h = now.height * k;
+      ctx.drawImage(now, (board.width - w) / 2, (board.height - h) / 2, w, h);
+    }
+    const s = Math.floor((Date.now() - started) / 1000);
+    $("record").textContent = `■ 녹화 끝내기 ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+  const type = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+  const chunks = [];
+  try {
+    draw();
+    recorder = new MediaRecorder(board.captureStream(30), { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => saveRecording(new Blob(chunks, { type }));
+    recorder.start(1000);
+  } catch (e) {
+    console.error(e); recorder = null; $("record").textContent = "● 화면 녹화";
+    return status("녹화를 시작하지 못했어요: " + e.message);
+  }
+  recordTimer = setInterval(draw, 33);
+  $("screen").classList.add("recording");
+  $("record").classList.add("rec");
+  status("녹화 중이에요. 소리는 담기지 않아요. 이 탭을 켜 둔 채로 써 주세요.");
+}
+function stopRecording() {
+  if (!recorder) return;
+  clearInterval(recordTimer);
+  recorder.stop();
+  recorder = null;
+  $("screen").classList.remove("recording");
+  $("record").classList.remove("rec");
+  $("record").textContent = "● 화면 녹화";
+}
+const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "_");
+function saveRecording(blob) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `phone_${stamp()}.${blob.type.includes("mp4") ? "mp4" : "webm"}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  status(`녹화를 '다운로드' 폴더에 저장했어요: ${a.download}`);
+}
+$("record").onclick = () => (recorder ? stopRecording() : startRecording());
+addEventListener("beforeunload", (e) => { if (recorder) e.preventDefault(); });
+
+// ---------- 파일 보내기 ----------
+let sending = false;
+async function sendFiles(files) {
+  if (!files.length) return;
+  if (!adb) return status("폰을 먼저 연결해 주세요.");
+  if (sending) return status("보내는 중이에요. 끝난 뒤에 다시 해 주세요.");
+  sending = true;
+  let done = 0;
+  try {
+    for (const f of files) {
+      status(`폰으로 보내는 중… ${done + 1}/${files.length} ${f.name}`);
+      // 붙여 넣은 캡처 그림은 이름이 늘 image.png 라 시각을 붙인다
+      await sendFile(adb, f.name === "image.png" ? `clip_${stamp()}.png` : f.name, f.stream());
+      done++;
+    }
+    status(`${done}개를 폰에 넣었어요. 그림·영상은 갤러리, 다른 파일은 '내 파일 → 다운로드'의 MirrorPick 폴더예요.`);
+  } catch (e) { console.error(e); status(`${done}개를 보낸 뒤 멈췄어요: ${e.message}`); }
+  sending = false;
+}
+$("sendfile").onclick = () => $("file").click();
+$("file").onchange = () => { sendFiles([...$("file").files]); $("file").value = ""; };
+document.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = adb ? "copy" : "none";
+});
+document.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  sendFiles([...e.dataTransfer.files]);
+});
+document.addEventListener("paste", (e) => {
+  const data = e.clipboardData;
+  if (!adb || data.types.includes("text/plain") || !data.files.length) return;
+  e.preventDefault();
+  sendFiles([...data.files]);
+});
 
 // ---------- 폰에서 복사한 글 ----------
 let copied = "";
@@ -366,3 +485,6 @@ if (!manager || !WebCodecsVideoDecoder.isSupported) {
   $("connect").disabled = true;
   status("이 브라우저에서는 쓸 수 없어요. 크롬 또는 엣지에서 열어 주세요.");
 }
+
+navigator.usb?.addEventListener("connect", () => setTimeout(autoConnect, 1000));
+autoConnect();

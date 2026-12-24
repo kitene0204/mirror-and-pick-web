@@ -57,3 +57,7 @@ dialog::backdrop { background: var(--color-shade); }
 
 #copied-text { max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 6px 0; }
 #copied .row { justify-content: space-between; align-items: center; }
+#record.rec { background: #d62828; border-color: #d62828; color: #fff; }
+#screen.recording { border-color: #d62828; }
+#screen:fullscreen { border-radius: 0; border-width: 4px; }
+#screen:fullscreen canvas { width: min(100vw - 8px, calc((100vh - 8px) * var(--ar, 0.46))); height: auto; max-width: none; max-height: none; border-radius: 0; }
