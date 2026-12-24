@@ -532,6 +532,18 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") $("none").click();
 });
 
+// ---------- 앱 설치 ----------
+// 브라우저가 설치할 수 있다고 알려 줄 때만 버튼을 보인다 (이미 설치했으면 알려 주지 않는다)
+let installer = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installer = e; $("installrow").hidden = false; });
+addEventListener("appinstalled", () => { installer = null; $("installrow").hidden = true; status("앱을 설치했어요. 다음부터는 아이콘으로 열 수 있어요."); });
+$("install").onclick = async () => {
+  const prompt = installer;
+  installer = null;
+  $("installrow").hidden = true;
+  await prompt?.prompt();
+};
+
 // ---------- 화면 전환 ----------
 for (const b of document.querySelectorAll("[data-view]")) {
   b.onclick = () => { showView(b.dataset.view); if (b.dataset.view === "photos" && !photos.length) loadPhotos(); };
