@@ -23,6 +23,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 2px solid var(--color-line); }
 #logo { display: flex; align-items: center; gap: 8px; border: 0; background: none; font-size: 1.3rem; }
 #logo img { width: 32px; height: 32px; }
+#ver { font: 400 0.8rem var(--font-body); color: var(--color-soft); }
 nav { display: flex; gap: 8px; }
 body:not(.connected) nav { display: none; }
 #status { margin: 0; padding: 8px 16px; background: var(--color-sub); color: var(--color-soft); }
