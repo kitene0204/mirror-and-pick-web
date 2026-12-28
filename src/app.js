@@ -6,6 +6,8 @@ import { AutoCanvasRenderer, WebCodecsVideoDecoder } from "@yume-chan/scrcpy-dec
 import { startMirror, listPhotos, readFile, tapSend, sendFile } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
+// 따로 띄운 창으로 옮겨 가도 계속 쓰도록 미리 잡아 둔다
+const screen = $("screen"), keys = $("keys");
 const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
 const credentials = new AdbWebCryptoCredentialManager(new TangoIndexedDbStorage(), "mirror-and-pick-web");
 
@@ -60,6 +62,7 @@ async function open(device) {
 
 function disconnected() {
   stopRecording();
+  popup?.close();
   adb = client = null;
   decoder?.dispose(); decoder = null;
   showCopied("");
@@ -86,19 +89,19 @@ async function mirror() {
     client = await startMirror(adb, server);
     const video = await client.videoStream;
     const renderer = new AutoCanvasRenderer({ createCanvas: () => document.createElement("canvas"), enableCapture: true });
-    const place = () => $("screen").replaceChildren(renderer.canvas);
+    const place = () => screen.replaceChildren(renderer.canvas);
     renderer.onTypeChanged(place);
     place();
     client.clipboard?.pipeTo(new WritableStream({ write: fromPhone })).catch((e) => console.error(e));
     decoder = new WebCodecsVideoDecoder({ codec: video.metadata.codec, renderer });
-    decoder.sizeChanged(({ width, height }) => { videoW = width; videoH = height; $("screen").style.setProperty("--ar", width / height); });
+    decoder.sizeChanged(({ width, height }) => { videoW = width; videoH = height; screen.style.setProperty("--ar", width / height); });
     video.stream.pipeTo(decoder.writable).catch((e) => console.error(e));
     client.output.pipeTo(new WritableStream({ write: (line) => console.log("[scrcpy]", line) })).catch(() => {});
     const mine = client;
     mine.exited.then(() => {
       if (client !== mine) return;
       client = null; decoder?.dispose(); decoder = null;
-      $("screen").replaceChildren();
+      screen.replaceChildren();
       status("화면 보기가 멈췄어요. [다시 보기]를 눌러 주세요.");
     });
   } catch (e) {
@@ -110,7 +113,7 @@ async function mirror() {
 $("restart").onclick = async () => { const old = client; client = null; await old?.close(); decoder?.dispose(); decoder = null; await mirror(); };
 
 function touch(action, e) {
-  const canvas = $("screen").firstElementChild;
+  const canvas = screen.firstElementChild;
   if (!client?.controller || !canvas || !videoW) return;
   const r = canvas.getBoundingClientRect();
   const clamp = (v, max) => Math.max(0, Math.min(max - 1, Math.round(v)));
@@ -126,7 +129,6 @@ function touch(action, e) {
     buttons: 0,
   });
 }
-const screen = $("screen");
 // 누른 자리 표시: 화면에는 동그라미를 얹고, 녹화에는 같은 자리(화면 너비·높이에 대한 비율)를 그려 넣는다
 const dot = document.createElement("div");
 dot.id = "dot";
@@ -144,7 +146,7 @@ function showTouch(e, lifted) {
 }
 screen.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  $("keys").focus({ preventScroll: true });
+  keys.focus({ preventScroll: true });
   if (e.button === 2) return key(AndroidKeyCode.AndroidBack);
   screen.setPointerCapture(e.pointerId);
   showTouch(e);
@@ -170,8 +172,42 @@ screen.addEventListener("wheel", (e) => {
 
 // ---------- 크게 보기 ----------
 $("full").onclick = () => {
-  $("screen").requestFullscreen().then(() => $("keys").focus({ preventScroll: true })).catch((e) => console.error(e));
+  screen.requestFullscreen().then(() => keys.focus({ preventScroll: true })).catch((e) => console.error(e));
 };
+
+// ---------- 화면 따로 띄우기 ----------
+// 폰 화면만 새 창으로 옮긴다 (연수에서 화면만 깔끔하게 보여줄 때). 창을 닫으면 제자리로 돌아온다.
+let popup = null;
+function popOut() {
+  const w = window.open("", "mirror-screen", `popup,width=420,height=${Math.min(880, window.screen.availHeight - 40)}`);
+  if (!w) return status("새 창이 막혔어요. 주소창의 팝업 차단을 풀고 다시 눌러 주세요.");
+  popup = w;
+  const d = w.document;
+  d.title = "폰 화면";
+  d.documentElement.lang = "ko";
+  const css = d.createElement("link");
+  css.rel = "stylesheet";
+  css.href = new URL("style.css", location.href).href;
+  d.head.replaceChildren(css);
+  d.body.className = "popped";
+  const marker = document.createComment("screen");
+  screen.before(marker);
+  d.body.replaceChildren(screen, keys);
+  listenFiles(d);
+  w.addEventListener("pagehide", () => {
+    marker.replaceWith(screen);
+    $("view-mirror").querySelector("aside").prepend(keys);
+    popup = null;
+    $("pop").textContent = "화면 따로 띄우기";
+    $("full").disabled = false;
+  }, { once: true });
+  $("pop").textContent = "화면 다시 합치기";
+  $("full").disabled = true;
+  keys.focus({ preventScroll: true });
+  status("폰 화면을 새 창으로 띄웠어요. 창 크기를 바꾸거나 최대화하면 화면도 따라 커져요.");
+}
+$("pop").onclick = () => (popup ? popup.close() : popOut());
+addEventListener("pagehide", () => popup?.close());
 
 // ---------- 화면 녹화 ----------
 // 폰 화면을 따로 둔 그림판에 옮겨 그리며 녹화한다 (폰을 돌리거나 화면이 멈춰 있어도 이어지게)
@@ -183,14 +219,14 @@ async function startRecording() {
   try { await record(); } finally { starting = false; }
 }
 async function record() {
-  if (!$("screen").querySelector("canvas")?.width) return status("화면이 보일 때 녹화할 수 있어요.");
+  if (!screen.querySelector("canvas")?.width) return status("화면이 보일 때 녹화할 수 있어요.");
   let voice = null;
   if ($("mic").checked) {
     try { voice = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { console.error(e); return status("마이크를 쓸 수 없어요. 마이크를 허용하거나 '내 목소리'를 끄고 다시 눌러 주세요."); }
   }
   const hush = () => voice?.getTracks().forEach((t) => t.stop());
-  const source = $("screen").querySelector("canvas");
+  const source = screen.querySelector("canvas");
   if (!source?.width) { hush(); return; }
   const board = document.createElement("canvas");
   board.width = source.width; board.height = source.height;
@@ -199,7 +235,7 @@ async function record() {
   const draw = () => {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, board.width, board.height);
-    const now = $("screen").querySelector("canvas");
+    const now = screen.querySelector("canvas");
     if (now?.width) {
       const k = Math.min(board.width / now.width, board.height / now.height);
       const w = now.width * k, h = now.height * k;
@@ -229,7 +265,7 @@ async function record() {
     return status("녹화를 시작하지 못했어요: " + e.message);
   }
   recordTimer = setInterval(draw, 33);
-  $("screen").classList.add("recording");
+  screen.classList.add("recording");
   $("record").classList.add("rec");
   $("mic").disabled = true;
   status(`녹화 중이에요. ${voice ? "내 목소리도 담겨요. 폰 소리는 담기지 않아요." : "소리는 담기지 않아요."} 이 탭을 켜 둔 채로 써 주세요.`);
@@ -240,7 +276,7 @@ function stopRecording() {
   recorder.stop();
   recorder = null;
   $("mic").disabled = false;
-  $("screen").classList.remove("recording");
+  screen.classList.remove("recording");
   $("record").classList.remove("rec");
   $("record").textContent = "● 화면 녹화";
 }
@@ -258,7 +294,7 @@ addEventListener("beforeunload", (e) => { if (recorder) e.preventDefault(); });
 
 // ---------- 화면 캡처 ----------
 $("shot").onclick = async () => {
-  const source = $("screen").querySelector("canvas");
+  const source = screen.querySelector("canvas");
   if (!source?.width) return status("화면이 보일 때 캡처할 수 있어요.");
   const board = document.createElement("canvas");
   board.width = source.width; board.height = source.height;
@@ -297,22 +333,25 @@ async function sendFiles(files) {
 }
 $("sendfile").onclick = () => $("file").click();
 $("file").onchange = () => { sendFiles([...$("file").files]); $("file").value = ""; };
-document.addEventListener("dragover", (e) => {
-  if (!e.dataTransfer.types.includes("Files")) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = adb ? "copy" : "none";
-});
-document.addEventListener("drop", (e) => {
-  if (!e.dataTransfer.types.includes("Files")) return;
-  e.preventDefault();
-  sendFiles([...e.dataTransfer.files]);
-});
-document.addEventListener("paste", (e) => {
-  const data = e.clipboardData;
-  if (!adb || data.types.includes("text/plain") || !data.files.length) return;
-  e.preventDefault();
-  sendFiles([...data.files]);
-});
+function listenFiles(doc) {
+  doc.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = adb ? "copy" : "none";
+  });
+  doc.addEventListener("drop", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    sendFiles([...e.dataTransfer.files]);
+  });
+  doc.addEventListener("paste", (e) => {
+    const data = e.clipboardData;
+    if (!adb || data.types.includes("text/plain") || !data.files.length) return;
+    e.preventDefault();
+    sendFiles([...data.files]);
+  });
+}
+listenFiles(document);
 
 // ---------- 폰에서 복사한 글 ----------
 let copied = "";
@@ -355,7 +394,6 @@ $("home").onclick = () => key(AndroidKeyCode.AndroidHome);
 $("recent").onclick = () => key(AndroidKeyCode.AndroidAppSwitch);
 
 // 폰 화면을 누른 뒤 바로 치는 타자: 보이지 않는 칸에서 한글 조합이 끝난 글자를 폰에 붙여 넣는다
-const keys = $("keys");
 const SPECIAL = { Enter: "Enter", Backspace: "Backspace", Delete: "Delete", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", Tab: "Tab", Escape: "AndroidBack" };
 let queue = Promise.resolve();
 const later = (job) => { queue = queue.then(job).catch((e) => console.error(e)); };
